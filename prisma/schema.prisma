@@ -1,0 +1,99 @@
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  name      String?
+  password  String
+  role      String   @default("admin")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@map("users")
+}
+
+model ExamTemplate {
+  id               Int       @id @default(autoincrement())
+  name             String
+  examCode         String    @unique @map("exam_code")
+  totalQuestions   Int       @default(100) @map("total_questions")
+  optionsCount     Int       @default(4) @map("options_count")
+  optionLabels     String    @default("A,B,C,D") @map("option_labels")
+  pagesCount       Int       @default(2) @map("pages_count")
+  questionsPerPage String?   @map("questions_per_page")
+  layoutDescription String?  @map("layout_description") @db.Text
+  candidateNumberType String @default("handwritten") @map("candidate_number_type")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  answerKeys       AnswerKey[]
+  scans            Scan[]
+  @@map("exam_templates")
+}
+
+model AnswerKey {
+  id             Int          @id @default(autoincrement())
+  templateId     Int          @map("template_id")
+  questionNumber Int          @map("question_number")
+  correctOption  String       @map("correct_option")
+  template       ExamTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  @@unique([templateId, questionNumber])
+  @@map("answer_keys")
+}
+
+model Scan {
+  id               Int          @id @default(autoincrement())
+  templateId       Int          @map("template_id")
+  fileName         String       @map("file_name")
+  cloudStoragePath String?      @map("cloud_storage_path")
+  isPublic         Boolean      @default(false) @map("is_public")
+  totalPages       Int          @default(0) @map("total_pages")
+  processedPages   Int          @default(0) @map("processed_pages")
+  status           String       @default("uploaded")
+  errorMessage     String?      @map("error_message") @db.Text
+  uploadedAt       DateTime     @default(now()) @map("uploaded_at")
+  template         ExamTemplate @relation(fields: [templateId], references: [id])
+  students         Student[]
+  @@map("scans")
+}
+
+model Student {
+  id                        Int      @id @default(autoincrement())
+  scanId                    Int      @map("scan_id")
+  pageNumber                Int      @map("page_number")
+  pageNumbers               String?  @map("page_numbers")
+  firstName                 String?  @map("first_name")
+  lastName                  String?  @map("last_name")
+  candidateNumber           String?  @map("candidate_number")
+  candidateNumberConfidence Float?   @map("candidate_number_confidence")
+  totalScore                Int?     @map("total_score")
+  totalAnswered             Int?     @map("total_answered")
+  totalFlagged              Int?     @map("total_flagged")
+  maxScore                  Int?     @map("max_score")
+  status                    String   @default("processing")
+  scan                      Scan     @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  answers                   Answer[]
+  @@map("students")
+}
+
+model Answer {
+  id               Int      @id @default(autoincrement())
+  studentId        Int      @map("student_id")
+  questionNumber   Int      @map("question_number")
+  detectedOption   String?  @map("detected_option")
+  fillPercentages  String?  @map("fill_percentages") @db.Text
+  confidence       Float?   @default(0)
+  isCorrect        Boolean? @map("is_correct")
+  isFlagged        Boolean  @default(false) @map("is_flagged")
+  flagReason       String?  @map("flag_reason")
+  manuallyReviewed Boolean  @default(false) @map("manually_reviewed")
+  manualOverride   String?  @map("manual_override")
+  aiSuggestion     String?  @map("ai_suggestion")
+  student          Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  @@unique([studentId, questionNumber])
+  @@map("answers")
+}
